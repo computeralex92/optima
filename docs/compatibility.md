@@ -16,6 +16,9 @@ Frozen 1:1 with upstream:
   per-step maximum on `gt`/`ft`.
 - The optional `circuits` list: each entry caps the summed charge power of the
   batteries it indexes. Discharging is not counted and entries are independent.
+- The optional per-step `s_cap`: lowers `s_max` for that step as a soft bound, so
+  a state already above it stays solvable. Used to hold charge back for late
+  charging.
 - The explain request, response, 400, 502, and 503 shapes.
 - The `status` enum: `Optimal, Feasible, Infeasible, Unbounded, Undefined, Not Solved`.
 - The error response shape.

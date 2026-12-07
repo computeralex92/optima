@@ -460,12 +460,18 @@ func buildModel(p Problem) *model {
 
 	// 5-11, 14. per battery
 	for i, b := range p.Batteries {
-		// 5. SOC soft bounds
+		// 5. SOC soft bounds. An s_cap lowers s_max for its step: it shares the
+		// penalty, so it outranks goals and grid limits like s_max does, and a
+		// state already above it stays solvable.
 		for t := 0; t < T; t++ {
+			sMax := b.SMax
+			if b.SCap != nil && b.SCap[t] > 0 && b.SCap[t] < sMax {
+				sMax = b.SCap[t]
+			}
 			var r1 coefRow
 			r1.add(mo.sMaxPen[i][t], 1)
 			r1.add(mo.s[i][t], -1)
-			mo.addGe(r1, -b.SMax)
+			mo.addGe(r1, -sMax)
 
 			var r2 coefRow
 			r2.add(mo.sMinPen[i][t], 1)

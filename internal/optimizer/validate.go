@@ -232,6 +232,14 @@ func (in *Input) Validate() error {
 				add(prefix+"s_goal", "must be >= 0")
 			}
 		}
+		if b.SCap != nil {
+			if len(b.SCap) != t {
+				add(prefix+"s_cap", fmt.Sprintf("length %d does not match time_series.gt length %d", len(b.SCap), t))
+			}
+			if hasNegative(b.SCap) {
+				add(prefix+"s_cap", "must be >= 0")
+			}
+		}
 	}
 
 	if len(d) == 0 {

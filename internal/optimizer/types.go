@@ -33,6 +33,7 @@ type Battery struct {
 	PA              *float64  `json:"p_a"`
 	PDemand         []float64 `json:"p_demand"`
 	SGoal           []float64 `json:"s_goal"`
+	SCap            []float64 `json:"s_cap"`
 	CPriority       *int      `json:"c_priority"`
 }
 
@@ -123,12 +124,12 @@ type Problem struct {
 	EtaC, EtaD  float64
 }
 
-// Bat is one normalized battery. PDemand/SGoal are nil when absent.
+// Bat is one normalized battery. PDemand/SGoal/SCap are nil when absent.
 type Bat struct {
 	ChargeFromGrid, DischargeToGrid bool
 	SCapacity, SMin, SMax, SInitial float64
 	CMin, CMax, DMax, PA            float64
-	PDemand, SGoal                  []float64 // nil when absent, length T when present
+	PDemand, SGoal, SCap            []float64 // nil when absent, length T when present
 	CPriority                       int
 	CActive                         bool
 }
@@ -181,6 +182,7 @@ func (in *Input) Normalize() (Problem, error) {
 			PA:              floatOr(b.PA, 0),
 			PDemand:         b.PDemand,
 			SGoal:           b.SGoal,
+			SCap:            b.SCap,
 			CPriority:       intOr(b.CPriority, 0),
 			CActive:         boolOr(b.CActive, false),
 		}
