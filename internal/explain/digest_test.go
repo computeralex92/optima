@@ -220,6 +220,29 @@ func TestDigestOmitsUnknownChargeLevel(t *testing.T) {
 	}
 }
 
+func TestDigestNamesLateChargingOncePerRun(t *testing.T) {
+	in := testInput()
+	in.Req.Batteries[0].DMax = f64(0)
+	in.Req.Batteries[0].SCap = []float64{6000, 6000, 6000, 0, 0}
+	in.Req.Batteries[0].SGoal = []float64{0, 0, 0, 8000, 0}
+	text := Digest(in)
+
+	if got := strings.Count(text, "late charging"); got != 1 {
+		t.Fatalf("late charging named %d times: %s", got, text)
+	}
+	want := "charging goal 80% by today 11:00, late charging: held at most 60% until today 10:45, the rest charges after"
+	if !strings.Contains(text, want) {
+		t.Errorf("digest missing %q: %s", want, text)
+	}
+
+	// energy only for a vehicle without soc, and never negative above the cap
+	in.Details.BatteryDetails[0] = BatteryDetail{Title: "Carport", Type: "vehicle", Capacity: 10, SocUnknown: true}
+	in.Req.Batteries[0].SInitial = f64(7000)
+	if text := Digest(in); !strings.Contains(text, "late charging: held at most 0.0 kWh more until today 10:45") {
+		t.Errorf("digest with unknown soc: %s", text)
+	}
+}
+
 func TestSystemPrompt(t *testing.T) {
 	for _, want := range []string{
 		"You explain an energy plan",
@@ -230,6 +253,8 @@ func TestSystemPrompt(t *testing.T) {
 		"A minimum charge power",
 		"A goal after the end of the plan",
 		"unknown charge level shows -",
+		"Late charging: the owner may want part of a goal",
+		"for a vehicle it is not: a vehicle cannot export",
 	} {
 		if !strings.Contains(SystemPrompt, want) {
 			t.Errorf("prompt missing %q", want)

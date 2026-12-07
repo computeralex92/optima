@@ -326,6 +326,16 @@ func batteryLine(b optimizer.Battery, detail BatteryDetail, i int, labels []stri
 			facts = append(facts, fmt.Sprintf("charging goal %s by %s", target, labels[t+1]))
 		}
 	}
+	// one fact per run of equal caps, named by its end
+	for t, cap := range b.SCap {
+		if cap > 0 && at(b.SCap, t+1) != cap && t+1 < len(labels) {
+			target := pct(cap)
+			if detail.SocUnknown {
+				target = fmt.Sprintf("%s kWh more", kwh(math.Max(cap-sInitial, 0)))
+			}
+			facts = append(facts, fmt.Sprintf("late charging: held at most %s until %s, the rest charges after", target, labels[t+1]))
+		}
+	}
 	for _, run := range ranges(b.PDemand, labels) {
 		facts = append(facts, "must charge "+run)
 	}
