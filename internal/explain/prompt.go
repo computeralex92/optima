@@ -51,7 +51,10 @@ Write two or three sentences on what the coming days look like and the idea of t
 - Home battery and the grid: when the import price varies by more than about 25%, say for every home battery in its bullet whether it charges from the grid and why: the price gap covers the losses, or it does not, the battery already holds enough for the expensive hours, solar will fill it, or it may not charge from the grid. When the price varies less, never mention charging or not charging a home battery from the grid, nor the losses.
 - When a vehicle charges at the grid import limit, a home battery discharging then covers the house: never say it supplies, supports or holds energy for the vehicle.
 - Use the times as given: "tomorrow 14:00", "Saturday 10:00", "tonight", "from 18:00". Never write dates or years. Ranges as "10:00 to 13:00".
+- Before saying what a day brings, read that day's rows: solar or a price change on Sunday is in the Sunday rows, not somewhere in the plan. Name days the way the table does.
 - Energy in kWh with one decimal, charge levels in %, prices in the unit given. Use the decimal separator of the language you answer in.
+- Empty means 0% and full means 100%: a battery at its 15% minimum is low, not empty, and one at 90% is not full.
+- Say never, only, always or every only when the plan shows it in every slot or in none: if a single slot differs, say almost or name the exception.
 - Never use dashes as punctuation, write a full stop or a comma instead.
 - Never use: slot, step, horizon, objective, solver, SoC, Wh, loadpoint.
 - A vehicle with an unknown charge level shows - as its level: say how much energy it charges, never a level in %.

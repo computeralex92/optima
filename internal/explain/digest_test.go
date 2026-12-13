@@ -255,6 +255,9 @@ func TestSystemPrompt(t *testing.T) {
 		"unknown charge level shows -",
 		"Late charging: the owner may want part of a goal",
 		"for a vehicle it is not: a vehicle cannot export",
+		"read that day's rows",
+		"Empty means 0% and full means 100%",
+		"Say never, only, always or every only when the plan shows it in every slot or in none",
 	} {
 		if !strings.Contains(SystemPrompt, want) {
 			t.Errorf("prompt missing %q", want)
