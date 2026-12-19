@@ -94,6 +94,7 @@ the shape of an existing response.
 | id | addition | default | pinned by |
 |---|---|---|---|
 | A1 | `OPTIMIZER_LLM_BASE_URL`, `OPTIMIZER_LLM_API_KEY`, `OPTIMIZER_LLM_MODEL` select any OpenAI-compatible chat-completions provider for `/optimize/explain` | unset, then `OPTIMIZER_AZURE_OPENAI_*`, otherwise 503 | `internal/explain/config_test.go`, `internal/api/explain_test.go` |
+| A2 | `OPTIMIZER_LLM_SESSION_ID` sends `x-opencode-session` on generic `/optimize/explain` provider requests, for OpenCode Go | unset: no session header; never sent to Azure | `internal/explain/client_test.go`, `internal/settings/settings_test.go` |
 
 The generic variables take precedence over the Azure fallback. They never change the
 charge-schedule response or the explain response shape.

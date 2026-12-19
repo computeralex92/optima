@@ -3,8 +3,8 @@ package explain
 import "testing"
 
 func TestResolveGeneric(t *testing.T) {
-	c := Resolve("https://api.deepseek.com/v1", "key", "deepseek-chat", "https://azure", "azkey", "deploy")
-	if c != (Config{BaseURL: "https://api.deepseek.com/v1", APIKey: "key", Model: "deepseek-chat"}) {
+	c := Resolve("https://api.deepseek.com/v1", "key", "deepseek-chat", "ses_test", "https://azure", "azkey", "deploy")
+	if c != (Config{BaseURL: "https://api.deepseek.com/v1", APIKey: "key", Model: "deepseek-chat", SessionID: "ses_test"}) {
 		t.Fatalf("config = %+v", c)
 	}
 	if !c.Configured() {
@@ -16,7 +16,7 @@ func TestResolveGeneric(t *testing.T) {
 }
 
 func TestResolveGenericMissingModelDoesNotFallBack(t *testing.T) {
-	c := Resolve("https://api.deepseek.com/v1", "", "", "https://azure", "azkey", "deploy")
+	c := Resolve("https://api.deepseek.com/v1", "", "", "", "https://azure", "azkey", "deploy")
 	if c.Azure {
 		t.Fatalf("must not fall back to Azure: %+v", c)
 	}
@@ -26,8 +26,8 @@ func TestResolveGenericMissingModelDoesNotFallBack(t *testing.T) {
 }
 
 func TestResolveAzureFallback(t *testing.T) {
-	c := Resolve("", "", "", "https://example.openai.azure.com/", "azkey", "deploy")
-	if !c.Azure || c.Model != "deploy" || c.APIKey != "azkey" {
+	c := Resolve("", "", "", "", "https://example.openai.azure.com/", "azkey", "deploy")
+	if !c.Azure || c.Model != "deploy" || c.APIKey != "azkey" || c.SessionID != "" {
 		t.Fatalf("config = %+v", c)
 	}
 	if !c.Configured() {
@@ -39,7 +39,7 @@ func TestResolveAzureFallback(t *testing.T) {
 }
 
 func TestResolveAzureDefaultDeployment(t *testing.T) {
-	if got := Resolve("", "", "", "https://azure", "azkey", "").Model; got != "gpt-6.1-sol" {
+	if got := Resolve("", "", "", "", "https://azure", "azkey", "").Model; got != "gpt-6.1-sol" {
 		t.Fatalf("model = %q", got)
 	}
 }

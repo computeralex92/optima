@@ -16,7 +16,7 @@ func NewServer(s settings.Settings) http.Handler {
 	h := &handler{
 		settings: s,
 		explainClient: explain.NewClient(explain.Resolve(
-			s.LLMBaseURL, s.LLMAPIKey, s.LLMModel,
+			s.LLMBaseURL, s.LLMAPIKey, s.LLMModel, s.LLMSessionID,
 			s.AzureOpenAIEndpoint, s.AzureOpenAIKey, s.AzureOpenAIDeployment,
 		)),
 	}

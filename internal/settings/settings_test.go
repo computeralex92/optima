@@ -14,6 +14,7 @@ var optimizerEnv = []string{
 	"OPTIMIZER_LLM_BASE_URL",
 	"OPTIMIZER_LLM_API_KEY",
 	"OPTIMIZER_LLM_MODEL",
+	"OPTIMIZER_LLM_SESSION_ID",
 	"OPTIMIZER_AZURE_OPENAI_ENDPOINT",
 	"OPTIMIZER_AZURE_OPENAI_KEY",
 	"OPTIMIZER_AZURE_OPENAI_DEPLOYMENT",
@@ -76,6 +77,7 @@ func TestLoadLLMConfig(t *testing.T) {
 	t.Setenv("OPTIMIZER_LLM_BASE_URL", "https://api.deepseek.com/v1")
 	t.Setenv("OPTIMIZER_LLM_API_KEY", "secret")
 	t.Setenv("OPTIMIZER_LLM_MODEL", "deepseek-chat")
+	t.Setenv("OPTIMIZER_LLM_SESSION_ID", "ses_test_123")
 	t.Setenv("OPTIMIZER_AZURE_OPENAI_ENDPOINT", "https://example.openai.azure.com")
 	t.Setenv("OPTIMIZER_AZURE_OPENAI_KEY", "azure-secret")
 	t.Setenv("OPTIMIZER_AZURE_OPENAI_DEPLOYMENT", "my-deployment")
@@ -83,7 +85,8 @@ func TestLoadLLMConfig(t *testing.T) {
 	s := Load()
 	if s.LLMBaseURL != "https://api.deepseek.com/v1" ||
 		s.LLMAPIKey != "secret" ||
-		s.LLMModel != "deepseek-chat" {
+		s.LLMModel != "deepseek-chat" ||
+		s.LLMSessionID != "ses_test_123" {
 		t.Fatalf("generic LLM config = %+v", s)
 	}
 	if s.AzureOpenAIEndpoint != "https://example.openai.azure.com" ||

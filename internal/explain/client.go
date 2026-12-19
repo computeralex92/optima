@@ -98,6 +98,9 @@ func (c *Client) Complete(ctx context.Context, system, user string) (string, Usa
 	} else if c.cfg.APIKey != "" {
 		req.Header.Set("Authorization", "Bearer "+c.cfg.APIKey)
 	}
+	if !c.cfg.Azure && c.cfg.SessionID != "" {
+		req.Header.Set("x-opencode-session", c.cfg.SessionID)
+	}
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {

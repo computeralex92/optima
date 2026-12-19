@@ -5,18 +5,19 @@ import "strings"
 // Config is the resolved provider configuration for plan explanations.
 // Azure selects the Azure request shape and the api-key header.
 type Config struct {
-	BaseURL string
-	APIKey  string
-	Model   string
-	Azure   bool
+	BaseURL   string
+	APIKey    string
+	Model     string
+	SessionID string
+	Azure     bool
 }
 
 // Resolve selects the generic OpenAI-compatible provider when a base URL is
 // set, otherwise the upstream Azure fallback. A generic base URL without a
 // model stays unconfigured; it never silently falls back to Azure.
-func Resolve(genericBaseURL, genericAPIKey, genericModel, azureEndpoint, azureAPIKey, azureDeployment string) Config {
+func Resolve(genericBaseURL, genericAPIKey, genericModel, genericSessionID, azureEndpoint, azureAPIKey, azureDeployment string) Config {
 	if genericBaseURL != "" {
-		return Config{BaseURL: genericBaseURL, APIKey: genericAPIKey, Model: genericModel}
+		return Config{BaseURL: genericBaseURL, APIKey: genericAPIKey, Model: genericModel, SessionID: genericSessionID}
 	}
 	if azureEndpoint != "" && azureAPIKey != "" {
 		if azureDeployment == "" {
