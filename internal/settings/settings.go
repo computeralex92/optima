@@ -21,6 +21,7 @@ type Settings struct {
 	LLMBaseURL            string // generic OpenAI-compatible base URL
 	LLMAPIKey             string // optional for local endpoints
 	LLMModel              string
+	LLMSessionID          string // optional OpenCode Go session header
 	AzureOpenAIEndpoint   string
 	AzureOpenAIKey        string
 	AzureOpenAIDeployment string
@@ -58,6 +59,7 @@ func Load() Settings {
 	s.LLMBaseURL = os.Getenv("OPTIMIZER_LLM_BASE_URL")
 	s.LLMAPIKey = os.Getenv("OPTIMIZER_LLM_API_KEY")
 	s.LLMModel = os.Getenv("OPTIMIZER_LLM_MODEL")
+	s.LLMSessionID = os.Getenv("OPTIMIZER_LLM_SESSION_ID")
 	s.AzureOpenAIEndpoint = os.Getenv("OPTIMIZER_AZURE_OPENAI_ENDPOINT")
 	s.AzureOpenAIKey = os.Getenv("OPTIMIZER_AZURE_OPENAI_KEY")
 	s.AzureOpenAIDeployment = os.Getenv("OPTIMIZER_AZURE_OPENAI_DEPLOYMENT")

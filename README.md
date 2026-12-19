@@ -120,7 +120,9 @@ rotation, so use it for a capture window.
 Plan explanations use any OpenAI-compatible chat-completions provider through
 `OPTIMIZER_LLM_BASE_URL`, `OPTIMIZER_LLM_API_KEY`, and `OPTIMIZER_LLM_MODEL`. When
 the generic base URL is unset, the upstream `OPTIMIZER_AZURE_OPENAI_*` variables are
-used. Without either, `/optimize/explain` returns 503.
+used. Without either, `/optimize/explain` returns 503. Set the optional
+`OPTIMIZER_LLM_SESSION_ID` to send `x-opencode-session` on generic provider
+requests (required by OpenCode Go); unset sends no session header.
 
 Plan data is sent to that provider whenever `/optimize/explain` is called. Leave
 both the generic and Azure settings unset to keep explanations disabled; the
