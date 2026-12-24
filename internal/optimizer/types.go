@@ -1,5 +1,7 @@
 package optimizer
 
+import "math"
+
 // Wire types. JSON tags match the vendored openapi.yaml contract exactly.
 // Optional or absent-distinguishable scalars are pointers so a missing value
 // differs from an explicit zero; required battery fields are pointers so
@@ -28,6 +30,8 @@ type Battery struct {
 	SInitial        *float64  `json:"s_initial"`
 	CMin            *float64  `json:"c_min"`
 	CMax            *float64  `json:"c_max"`
+	CMaxImp         *float64  `json:"c_max_imp"`
+	CImpFixed       *bool     `json:"c_imp_fixed"`
 	CActive         *bool     `json:"c_active"`
 	DMax            *float64  `json:"d_max"`
 	PA              *float64  `json:"p_a"`
@@ -35,6 +39,8 @@ type Battery struct {
 	SGoal           []float64 `json:"s_goal"`
 	SCap            []float64 `json:"s_cap"`
 	CPriority       *int      `json:"c_priority"`
+	EtaC            *float64  `json:"eta_c"`
+	EtaD            *float64  `json:"eta_d"`
 }
 
 // Series mirrors TimeSeries.
@@ -128,10 +134,35 @@ type Problem struct {
 type Bat struct {
 	ChargeFromGrid, DischargeToGrid bool
 	SCapacity, SMin, SMax, SInitial float64
-	CMin, CMax, DMax, PA            float64
+	CMin, CMax, CMaxGrid, DMax, PA  float64
+	EtaC, EtaD                      float64
 	PDemand, SGoal, SCap            []float64 // nil when absent, length T when present
 	CPriority                       int
 	CActive                         bool
+	CImpFixed                       bool
+	GridOnOff                       bool
+}
+
+// sLimit is the soft SOC cap for step t: s_cap lowers s_max when positive and below it.
+func (b Bat) sLimit(t int) float64 {
+	if b.SCap != nil && b.SCap[t] > 0 && b.SCap[t] < b.SMax {
+		return b.SCap[t]
+	}
+	return b.SMax
+}
+
+func batEtaC(b Bat, def float64) float64 {
+	if b.EtaC > 0 {
+		return b.EtaC
+	}
+	return def
+}
+
+func batEtaD(b Bat, def float64) float64 {
+	if b.EtaD > 0 {
+		return b.EtaD
+	}
+	return def
 }
 
 // Normalize applies the spec section 3 defaults and returns the concrete
@@ -169,22 +200,34 @@ func (in *Input) Normalize() (Problem, error) {
 		if b.SCapacity != nil {
 			scap = *b.SCapacity
 		}
+		cmax := floatOr(b.CMax, 0)
+		cmaxGrid := cmax
+		if b.CMaxImp != nil {
+			cmaxGrid = math.Min(cmax, *b.CMaxImp)
+		}
+		chargeFromGrid := boolOr(b.ChargeFromGrid, false)
+		cImpFixed := boolOr(b.CImpFixed, false)
 		p.Batteries[i] = Bat{
-			ChargeFromGrid:  boolOr(b.ChargeFromGrid, false),
+			ChargeFromGrid:  chargeFromGrid,
 			DischargeToGrid: boolOr(b.DischargeToGrid, false),
 			SCapacity:       scap,
 			SMin:            floatOr(b.SMin, 0),
 			SMax:            smax,
 			SInitial:        floatOr(b.SInitial, 0),
 			CMin:            floatOr(b.CMin, 0),
-			CMax:            floatOr(b.CMax, 0),
+			CMax:            cmax,
+			CMaxGrid:        cmaxGrid,
 			DMax:            floatOr(b.DMax, 0),
 			PA:              floatOr(b.PA, 0),
+			EtaC:            floatOr(b.EtaC, p.EtaC),
+			EtaD:            floatOr(b.EtaD, p.EtaD),
 			PDemand:         b.PDemand,
 			SGoal:           b.SGoal,
 			SCap:            b.SCap,
 			CPriority:       intOr(b.CPriority, 0),
 			CActive:         boolOr(b.CActive, false),
+			CImpFixed:       cImpFixed,
+			GridOnOff:       cImpFixed && chargeFromGrid && cmaxGrid > 0,
 		}
 	}
 	return p, nil

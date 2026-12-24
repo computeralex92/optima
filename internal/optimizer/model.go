@@ -19,6 +19,9 @@ const (
 	// long before a day has passed, so older forecast errors are behind it;
 	// counting from the horizon start would grow the reserve day by day.
 	hedgeWindow = 86400
+	// gridOnOffWindow is how far c_imp_fixed forces on/off grid charging. Later
+	// steps are replanned before they run.
+	gridOnOffWindow = 12 * 3600
 )
 
 // coef is one entry of a sparse objective row: column index and coefficient.
@@ -63,11 +66,14 @@ type model struct {
 
 	h, invH []float64 // hours per step and its reciprocal
 
-	c, d, s [][]int // [battery][step]
-	n, e    []int
-	y       []int
-	zCD     [][]int
-	zC      [][]int // nil per battery when c_min == 0
+	c, d, s   [][]int // [battery][step]
+	n, e      []int
+	y         []int // -1 when the step needs no direction binary
+	zCD       [][]int
+	zC        [][]int // nil per battery when c_min == 0
+	cSur      [][]int // charge energy above c_max_imp taken from surplus; nil per battery when unused
+	zGrid     [][]int // on/off grid charging binary; -1 outside the window or when unused
+	zGridFull [][]int // on/off battery-filling exception binary
 
 	sMinPen, sMaxPen [][]int
 	goalPen          [][]int // -1 per step when s_goal[t] <= 0
@@ -165,6 +171,9 @@ func buildModel(p Problem) *model {
 	mo.s = make([][]int, nb)
 	mo.zCD = make([][]int, nb)
 	mo.zC = make([][]int, nb)
+	mo.cSur = make([][]int, nb)
+	mo.zGrid = make([][]int, nb)
+	mo.zGridFull = make([][]int, nb)
 	mo.sMinPen = make([][]int, nb)
 	mo.sMaxPen = make([][]int, nb)
 	mo.goalPen = make([][]int, nb)
@@ -172,6 +181,11 @@ func buildModel(p Problem) *model {
 	mo.zDem = make([][]int, nb)
 	mo.zFull = make([][]int, nb)
 	mo.start = make([][]int, nb)
+
+	startAt := make([]int, T)
+	for t := 1; t < T; t++ {
+		startAt[t] = startAt[t-1] + p.Series.DT[t-1]
+	}
 
 	for i, b := range p.Batteries {
 		mo.c[i] = make([]int, T)
@@ -218,6 +232,39 @@ func buildModel(p Problem) *model {
 				mo.zC[i][t] = mo.addVar(0, 1, highs.Integer)
 			}
 		}
+		if b.ChargeFromGrid && (b.CMaxGrid < b.CMax || b.GridOnOff) {
+			mo.cSur[i] = make([]int, T)
+			upperPower := b.CMax - b.CMaxGrid
+			if b.GridOnOff {
+				upperPower = b.CMax
+			}
+			for t := 0; t < T; t++ {
+				mo.cSur[i][t] = mo.addVar(0, upperPower*mo.h[t], highs.Continuous)
+			}
+		}
+		if b.GridOnOff {
+			mo.zGrid[i] = make([]int, T)
+			mo.zGridFull[i] = make([]int, T)
+			for t := 0; t < T; t++ {
+				mo.zGrid[i][t] = -1
+				mo.zGridFull[i][t] = -1
+				if startAt[t] < gridOnOffWindow {
+					mo.zGrid[i][t] = mo.addVar(0, 1, highs.Integer)
+					mo.zGridFull[i][t] = mo.addVar(0, 1, highs.Integer)
+				}
+			}
+		}
+	}
+
+	capDExp := 0.0
+	capCImp := 0.0
+	for _, b := range p.Batteries {
+		if b.DischargeToGrid {
+			capDExp += b.DMax
+		}
+		if b.ChargeFromGrid {
+			capCImp += b.CMaxGrid
+		}
 	}
 
 	mo.n = make([]int, T)
@@ -227,7 +274,28 @@ func buildModel(p Problem) *model {
 	for t := 0; t < T; t++ {
 		mo.n[t] = mo.addVar(0, highs.Inf(), highs.Continuous)
 		mo.e[t] = mo.addVar(0, highs.Inf(), highs.Continuous)
-		mo.y[t] = mo.addVar(0, 1, highs.Integer)
+		mExp := p.Series.FT[t] + capDExp*mo.h[t]
+		if p.Grid.PmaxImp != nil {
+			mExp = bigM
+		}
+		mImp := p.Series.GT[t] + capCImp*mo.h[t]
+		if p.Grid.PmaxExp != nil {
+			mImp = bigM
+		}
+		// Skip the direction binary when no row can give it a nonzero coefficient.
+		used := mExp != 0 || mImp != 0
+		for _, b := range p.Batteries {
+			if (!b.ChargeFromGrid && b.CMax*mo.h[t] != 0) ||
+				(b.CMax-b.CMaxGrid)*mo.h[t] != 0 ||
+				(!b.DischargeToGrid && b.DMax*mo.h[t] != 0) {
+				used = true
+			}
+		}
+		if used {
+			mo.y[t] = mo.addVar(0, 1, highs.Integer)
+		} else {
+			mo.y[t] = -1
+		}
 		mo.dev[t] = mo.addVar(0, highs.Inf(), highs.Continuous)
 	}
 	if p.Grid.PmaxImp != nil {
@@ -288,16 +356,6 @@ func buildModel(p Problem) *model {
 	}
 
 	// 2. direction big-M with tightened caps
-	capDExp := 0.0
-	capCImp := 0.0
-	for _, b := range p.Batteries {
-		if b.DischargeToGrid {
-			capDExp += b.DMax
-		}
-		if b.ChargeFromGrid {
-			capCImp += b.CMax
-		}
-	}
 	for t := 0; t < T; t++ {
 		mExp := p.Series.FT[t] + capDExp*mo.h[t]
 		if p.Grid.PmaxImp != nil {
@@ -309,13 +367,65 @@ func buildModel(p Problem) *model {
 		}
 		var r1 coefRow
 		r1.add(mo.e[t], 1)
-		r1.add(mo.y[t], -mExp)
+		if mo.y[t] >= 0 {
+			r1.add(mo.y[t], -mExp)
+		}
 		mo.addLe(r1, 0)
 
 		var r2 coefRow
 		r2.add(mo.n[t], 1)
-		r2.add(mo.y[t], mImp)
+		if mo.y[t] >= 0 {
+			r2.add(mo.y[t], mImp)
+		}
 		mo.addLe(r2, mImp)
+
+		// Limit-excess flows follow the same direction, otherwise they bypass
+		// every constraint keyed on y.
+		if mo.y[t] >= 0 {
+			if mo.excExp != nil {
+				var r3 coefRow
+				r3.add(mo.excExp[t], 1)
+				r3.add(mo.y[t], -bigM)
+				mo.addLe(r3, 0)
+			}
+			if mo.excImp != nil {
+				var r3 coefRow
+				r3.add(mo.excImp[t], 1)
+				r3.add(mo.y[t], bigM)
+				mo.addLe(r3, bigM)
+			}
+		}
+	}
+
+	// Surplus above c_max_imp that a capped grid-charging battery takes on top
+	// of its grid share. Importing steps share the surplus after the load;
+	// exporting steps may use up to the full charge power.
+	hasCSur := false
+	for i := range p.Batteries {
+		if mo.cSur[i] != nil {
+			hasCSur = true
+		}
+	}
+	if hasCSur {
+		for t := 0; t < T; t++ {
+			var r coefRow
+			surplus := 0.0
+			for i, b := range p.Batteries {
+				if mo.cSur[i] == nil {
+					continue
+				}
+				r.add(mo.cSur[i][t], 1)
+				upperPower := b.CMax - b.CMaxGrid
+				if b.GridOnOff {
+					upperPower = b.CMax
+				}
+				surplus += upperPower * mo.h[t]
+			}
+			if mo.y[t] >= 0 {
+				r.add(mo.y[t], -surplus)
+			}
+			mo.addLe(r, math.Max(p.Series.FT[t]-p.Series.GT[t], 0))
+		}
 	}
 
 	// 3. soft grid power caps, exceedance gated by the limit binary
@@ -422,23 +532,51 @@ func buildModel(p Problem) *model {
 			r3.add(mo.uChg[t], 1)
 			refill := 0.0
 			for _, i := range reserve {
-				if !p.Batteries[i].ChargeFromGrid {
+				b := p.Batteries[i]
+				if !b.ChargeFromGrid {
 					continue
 				}
-				roundTrip := p.EtaC * p.EtaD
+				roundTrip := batEtaC(b, p.EtaC) * batEtaD(b, p.EtaD)
 				r3.add(mo.c[i][t], roundTrip)
-				refill += roundTrip * p.Batteries[i].CMax * mo.h[t]
+				if mo.cSur[i] != nil {
+					r3.add(mo.cSur[i][t], -roundTrip)
+				}
+				refill += roundTrip * b.CMaxGrid * mo.h[t]
 			}
 			mo.addLe(r3, refill)
+			onOffReserve := false
+			for _, i := range reserve {
+				if p.Batteries[i].GridOnOff {
+					onOffReserve = true
+				}
+			}
+			if onOffReserve {
+				// the surplus share of an on/off battery reaches c_max, the
+				// refill must not exceed it
+				var rOn coefRow
+				rOn.add(mo.uChg[t], 1)
+				refill = 0
+				for _, i := range reserve {
+					b := p.Batteries[i]
+					if !b.ChargeFromGrid {
+						continue
+					}
+					roundTrip := batEtaC(b, p.EtaC) * batEtaD(b, p.EtaD)
+					rOn.add(mo.c[i][t], roundTrip)
+					refill += roundTrip * b.CMax * mo.h[t]
+				}
+				mo.addLe(rOn, refill)
+			}
 
 			// stored Wh reach the load at the discharge efficiency
 			var r4 coefRow
 			r4.add(mo.uImpSum[t], 1)
 			supplied := worst[t]
 			for _, i := range reserve {
-				r4.add(mo.s[i][t], p.EtaD)
-				r4.add(mo.sMinPen[i][t], p.EtaD)
-				supplied += p.EtaD * p.Batteries[i].SMin
+				etaD := batEtaD(p.Batteries[i], p.EtaD)
+				r4.add(mo.s[i][t], etaD)
+				r4.add(mo.sMinPen[i][t], etaD)
+				supplied += etaD * p.Batteries[i].SMin
 			}
 			mo.addGe(r4, supplied)
 
@@ -460,18 +598,16 @@ func buildModel(p Problem) *model {
 
 	// 5-11, 14. per battery
 	for i, b := range p.Batteries {
+		etaC := batEtaC(b, p.EtaC)
+		etaD := batEtaD(b, p.EtaD)
 		// 5. SOC soft bounds. An s_cap lowers s_max for its step: it shares the
 		// penalty, so it outranks goals and grid limits like s_max does, and a
 		// state already above it stays solvable.
 		for t := 0; t < T; t++ {
-			sMax := b.SMax
-			if b.SCap != nil && b.SCap[t] > 0 && b.SCap[t] < sMax {
-				sMax = b.SCap[t]
-			}
 			var r1 coefRow
 			r1.add(mo.sMaxPen[i][t], 1)
 			r1.add(mo.s[i][t], -1)
-			mo.addGe(r1, -sMax)
+			mo.addGe(r1, -b.sLimit(t))
 
 			var r2 coefRow
 			r2.add(mo.sMinPen[i][t], 1)
@@ -483,16 +619,16 @@ func buildModel(p Problem) *model {
 		if T > 0 {
 			var r coefRow
 			r.add(mo.s[i][0], 1)
-			r.add(mo.c[i][0], -p.EtaC)
-			r.add(mo.d[i][0], 1/p.EtaD)
+			r.add(mo.c[i][0], -etaC)
+			r.add(mo.d[i][0], 1/etaD)
 			mo.addEq(r, b.SInitial)
 		}
 		for t := 1; t < T; t++ {
 			var r coefRow
 			r.add(mo.s[i][t], 1)
 			r.add(mo.s[i][t-1], -1)
-			r.add(mo.c[i][t], -p.EtaC)
-			r.add(mo.d[i][t], 1/p.EtaD)
+			r.add(mo.c[i][t], -etaC)
+			r.add(mo.d[i][t], 1/etaD)
 			mo.addEq(r, 0)
 		}
 
@@ -514,7 +650,7 @@ func buildModel(p Problem) *model {
 		// c_max each, so the constant bound suffices.
 		restToFill := math.Inf(1)
 		if b.DMax <= 0 {
-			restToFill = math.Max(b.SMax-b.SInitial, 0) / p.EtaC
+			restToFill = math.Max(b.SMax-b.SInitial, 0) / etaC
 		}
 
 		// 8. charge-demand gating (#19); 9. c_min gating
@@ -522,6 +658,11 @@ func buildModel(p Problem) *model {
 			for t := 0; t < T; t++ {
 				if b.PDemand[t] > 0 {
 					pDemand := math.Min(b.CMax*mo.h[t], b.PDemand[t])
+					if mo.cSur[i] != nil {
+						cMax := math.Min(b.CMax*mo.h[t],
+							b.CMaxGrid*mo.h[t]+math.Max(p.Series.FT[t]-p.Series.GT[t], 0))
+						pDemand = math.Min(cMax, b.PDemand[t])
+					}
 
 					var r1 coefRow
 					r1.add(mo.s[i][t], -1)
@@ -574,15 +715,54 @@ func buildModel(p Problem) *model {
 			for t := 0; t < T; t++ {
 				var r coefRow
 				r.add(mo.c[i][t], 1)
-				r.add(mo.y[t], -b.CMax*mo.h[t])
+				if mo.y[t] >= 0 {
+					r.add(mo.y[t], -b.CMax*mo.h[t])
+				}
 				mo.addLe(r, 0)
+			}
+		} else if mo.cSur[i] != nil {
+			for t := 0; t < T; t++ {
+				cMaxGrid := b.CMaxGrid * mo.h[t]
+				var r coefRow
+				r.add(mo.c[i][t], 1)
+				r.add(mo.cSur[i][t], -1)
+				mo.addLe(r, cMaxGrid)
+
+				if mo.zGrid[i] != nil && mo.zGrid[i][t] >= 0 {
+					zG := mo.zGrid[i][t]
+					zFull := mo.zGridFull[i][t]
+					// on: full grid charge power, less only if the battery fills up to its limit
+					var r1 coefRow
+					r1.add(mo.c[i][t], 1)
+					r1.add(mo.cSur[i][t], -1)
+					r1.add(zG, -cMaxGrid)
+					mo.addLe(r1, 0)
+
+					var r2 coefRow
+					r2.add(mo.c[i][t], 1)
+					r2.add(zG, -cMaxGrid)
+					r2.add(zFull, cMaxGrid)
+					mo.addGe(r2, 0)
+
+					var r3 coefRow
+					r3.add(mo.s[i][t], -1)
+					r3.add(zFull, b.sLimit(t))
+					mo.addLe(r3, 0)
+				}
+				// the surplus share is charged, otherwise it inflates the reserve refill headroom
+				var r4 coefRow
+				r4.add(mo.cSur[i][t], 1)
+				r4.add(mo.c[i][t], -1)
+				mo.addLe(r4, 0)
 			}
 		}
 		if !b.DischargeToGrid {
 			for t := 0; t < T; t++ {
 				var r coefRow
 				r.add(mo.d[i][t], 1)
-				r.add(mo.y[t], b.DMax*mo.h[t])
+				if mo.y[t] >= 0 {
+					r.add(mo.y[t], b.DMax*mo.h[t])
+				}
 				mo.addLe(r, b.DMax*mo.h[t])
 			}
 		}
@@ -680,22 +860,35 @@ func buildModel(p Problem) *model {
 	// more, so it is floored at zero; a load Wh refilled through the batteries
 	// costs the round trip.
 	if mo.uImp != nil {
+		// shortcut: a refill is priced at the best round trip, exact while the
+		// refilling batteries share their efficiencies
+		roundTrip := 1.0
+		foundRoundTrip := false
+		for _, b := range p.Batteries {
+			if b.DMax > 0 && b.ChargeFromGrid {
+				rt := batEtaC(b, p.EtaC) * batEtaD(b, p.EtaD)
+				if !foundRoundTrip || rt > roundTrip {
+					roundTrip = rt
+					foundRoundTrip = true
+				}
+			}
+		}
 		for t := 0; t < T; t++ {
 			price := math.Max(p.Series.PN[t], 0) * (1 - hedgeTieDiscount)
 			mo.costRow = append(mo.costRow,
 				coef{mo.uImp[t], -price},
-				coef{mo.uChg[t], -price / (p.EtaC * p.EtaD)},
+				coef{mo.uChg[t], -price / roundTrip},
 			)
 		}
 		stored := 0.0
 		for _, b := range p.Batteries {
 			if b.DMax > 0 {
-				stored = math.Max(stored, b.PA)
+				stored = math.Max(stored, b.PA/batEtaD(b, p.EtaD))
 			}
 		}
 		// No less than the cheapest import, so on a flat tariff holding the
 		// reserve ties with importing and the preferences decide.
-		reservePrice := math.Max(math.Max(maxFloat(p.Series.PE), stored/p.EtaD), math.Max(minFloat(p.Series.PN), 0)) * (1 - hedgeTieDiscount)
+		reservePrice := math.Max(math.Max(maxFloat(p.Series.PE), stored), math.Max(minFloat(p.Series.PN), 0)) * (1 - hedgeTieDiscount)
 		for _, col := range mo.uRes {
 			mo.costRow = append(mo.costRow, coef{col, -reservePrice})
 		}

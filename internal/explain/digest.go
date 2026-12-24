@@ -303,7 +303,11 @@ func batteryLine(b optimizer.Battery, detail BatteryDetail, i int, labels []stri
 		facts = append(facts, "never discharges")
 	}
 	if boolOr(b.ChargeFromGrid, false) {
-		facts = append(facts, "may charge from the grid")
+		fact := "may charge from the grid"
+		if b.CMaxImp != nil && *b.CMaxImp < floatOr(b.CMax, 0) {
+			fact += " with up to " + kwh(*b.CMaxImp) + " kW"
+		}
+		facts = append(facts, fact)
 	} else {
 		facts = append(facts, "no grid charging, only surplus solar")
 	}

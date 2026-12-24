@@ -47,8 +47,12 @@ func (mo *model) assemble(sol *highs.Solution, status string) Result {
 		res.GridExport = append(res.GridExport, snap(sol.Value(mo.e[t])))
 		// Round, don't truncate: HiGHS returns a binary a hair off the integer
 		// (0.99999999999999), and truncation would report an exporting step as
-		// importing.
-		res.FlowDirection = append(res.FlowDirection, int(math.Round(sol.Value(mo.y[t]))))
+		// importing. A skipped direction binary is the import direction.
+		dir := 0
+		if mo.y[t] >= 0 {
+			dir = int(math.Round(sol.Value(mo.y[t])))
+		}
+		res.FlowDirection = append(res.FlowDirection, dir)
 	}
 
 	if mo.excImp != nil {
