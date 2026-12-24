@@ -57,9 +57,10 @@ func (in *Input) Validate() error {
 		d[key] = msg
 	}
 
-	// batteries (minItems 1) and time_series are required. Series is a value
-	// type, so "present" means at least one of its arrays is non-nil.
-	if len(in.Batteries) == 0 {
+	// batteries and time_series are required. An explicit empty batteries list
+	// is valid and solves as a grid-only plan; a nil slice means it was absent.
+	// Series is a value type, so "present" means at least one of its arrays is non-nil.
+	if in.Batteries == nil {
 		add("batteries", "required field is missing")
 	}
 	if in.Series.DT == nil && in.Series.GT == nil && in.Series.FT == nil &&
@@ -197,10 +198,26 @@ func (in *Input) Validate() error {
 		}{
 			{"s_capacity", b.SCapacity}, {"s_min", b.SMin}, {"s_max", b.SMax},
 			{"s_initial", b.SInitial}, {"c_min", b.CMin}, {"c_max", b.CMax},
-			{"d_max", b.DMax},
+			{"c_max_imp", b.CMaxImp}, {"d_max", b.DMax},
 		} {
 			if nn.val != nil && *nn.val < 0 {
 				add(prefix+nn.key, "must be >= 0")
+			}
+		}
+		if b.CMin != nil && b.CMax != nil && *b.CMin > *b.CMax {
+			add(prefix+"c_min", fmt.Sprintf("%v exceeds c_max %v", *b.CMin, *b.CMax))
+		}
+		if boolOr(b.ChargeFromGrid, false) && b.CMin != nil && b.CMaxImp != nil && *b.CMin > *b.CMaxImp {
+			add(prefix+"c_min", fmt.Sprintf("%v exceeds c_max_imp %v", *b.CMin, *b.CMaxImp))
+		}
+		for _, eta := range []struct {
+			key string
+			val *float64
+		}{
+			{"eta_c", b.EtaC}, {"eta_d", b.EtaD},
+		} {
+			if eta.val != nil && (*eta.val <= 0 || *eta.val > 1) {
+				add(prefix+eta.key, "must be in (0, 1]")
 			}
 		}
 		if b.CPriority != nil && (*b.CPriority < 0 || *b.CPriority > 2) {

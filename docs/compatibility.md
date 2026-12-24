@@ -19,6 +19,13 @@ Frozen 1:1 with upstream:
 - The optional per-step `s_cap`: lowers `s_max` for that step as a soft bound, so
   a state already above it stays solvable. Used to hold charge back for late
   charging.
+- The optional per-battery `c_max_imp`: caps only the grid share of charging;
+  surplus solar charges on top, and `c_min` must not exceed it.
+- The optional per-battery `c_imp_fixed`: on/off grid charging at `c_max_imp`
+  (or `c_max`) for the first 12 hours, with the filling step allowed to charge
+  less and surplus still charging at any power.
+- The optional per-battery `eta_c` / `eta_d`: overrides the request efficiencies
+  for that battery.
 - The explain request, response, 400, 502, and 503 shapes.
 - The `status` enum: `Optimal, Feasible, Infeasible, Unbounded, Undefined, Not Solved`.
 - The error response shape.
@@ -71,7 +78,7 @@ rule and pinned by a test.
 |---|---|---|---|---|---|
 | D1 | validation | `p_N`, `p_E`, `p_a` may be negative | day-ahead prices and export tariffs go negative; `gt` and `ft` still require `>= 0` | `internal/optimizer/validate_test.go` | accepts a superset of the schema; cannot reject a valid request |
 | D3 | validation | empty series rejected; every `time_series` array must match `gt`'s length | an empty horizon cannot be solved | `TestValidateRejectsEmptySeries`, `TestValidateSeriesLengthMismatch` | rejects empty or mismatched series only; every vendored case passes |
-| D4 | validation | `eta_c`/`eta_d` must be in `(0, 1]` | a zero or above-one efficiency is not physical | `TestValidateRejectsZeroEta`, `TestValidateCollectsEveryFailure` | rejects `eta` outside the physical range; upstream defaults to 0.95 |
+| D4 | validation | `eta_c`/`eta_d` (request and per battery) must be in `(0, 1]`; `c_min` must not exceed `c_max` or, with grid charging, `c_max_imp` | a zero or above-one efficiency is not physical; charging limits must be consistent | `TestValidateRejectsZeroEta`, `TestValidateCollectsEveryFailure`, `TestValidateRejectsBadBatteryLimits` | rejects `eta` outside the physical range and impossible limits; upstream defaults to 0.95 |
 | D5 | schedule | peak-profile smoothing: a flatter profile at equal-or-better objective | upstream pins only the horizon maximum, so a plateau and a jagged profile score alike | `TestSolve024PeakFlat`, `TestPeakStagePinsActivePeak` | schedule choice only; objective never worse than upstream |
 | D6 | schedule | proven-optimal tie-breaks (the preference stage runs at zero MIP gap) | upstream stops at an approximate LP floor | `TestSolve024CostObjective`, `TestContinuityKeepsPreferenceValue` | schedule choice only; objective never worse than upstream |
 | D7 | schedule | continuity is a real objective under hard cost, peak and preference bounds | never trades money or preference value for a nicer schedule | `TestContinuityReducesChargeStarts`, `TestContinuitySpendsNoMoney`, `TestContinuityKeepsPreferenceValue` | schedule choice only; objective never worse than upstream |

@@ -63,6 +63,16 @@ func TestDigestRendersPlan(t *testing.T) {
 			t.Errorf("digest missing %q", w)
 		}
 	}
+
+	in := testInput()
+	in.Req.Batteries[0].CMaxImp = f64(3000)
+	if got, want := Digest(in), "may charge from the grid with up to 3.0 kW, does not discharge into the grid"; !strings.Contains(got, want) {
+		t.Errorf("digest missing %q: %s", want, got)
+	}
+	in.Req.Batteries[0].CMaxImp = f64(0)
+	if got, want := Digest(in), "may charge from the grid with up to 0.0 kW"; !strings.Contains(got, want) {
+		t.Errorf("digest missing %q: %s", want, got)
+	}
 }
 
 func TestDigestRendersDischargePreference(t *testing.T) {

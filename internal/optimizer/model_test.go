@@ -146,7 +146,7 @@ func twoStepProblem() (Problem, error) {
 		},
 		Batteries: []Bat{{
 			SCapacity: 5000, SMin: 0, SMax: 5000, SInitial: 1000,
-			CMin: 0, CMax: 2000, DMax: 2000, PA: 0.0002,
+			CMin: 0, CMax: 2000, CMaxGrid: 2000, DMax: 2000, PA: 0.0002,
 		}},
 	}
 	return p, nil
@@ -167,7 +167,7 @@ func overfullProblem() (Problem, error) {
 		Batteries: []Bat{{
 			DischargeToGrid: true,
 			SCapacity:       10000, SMin: 0, SMax: 5000, SInitial: 8000,
-			CMin: 0, CMax: 2000, DMax: 2000, PA: 0,
+			CMin: 0, CMax: 2000, CMaxGrid: 2000, DMax: 2000, PA: 0,
 		}},
 	}
 	return p, nil
@@ -189,7 +189,7 @@ func gridCapProblem() (Problem, error) {
 		},
 		Batteries: []Bat{{
 			SCapacity: 5000, SMin: 0, SMax: 5000, SInitial: 0,
-			CMin: 0, CMax: 0, DMax: 0, PA: 0,
+			CMin: 0, CMax: 0, CMaxGrid: 0, DMax: 0, PA: 0,
 		}},
 	}
 	return p, nil

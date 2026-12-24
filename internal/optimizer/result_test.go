@@ -237,7 +237,7 @@ func toyGoalProblem() Problem {
 		Batteries: []Bat{{
 			ChargeFromGrid: true,
 			SCapacity:      5000, SMin: 0, SMax: 5000, SInitial: 0,
-			CMin: 0, CMax: 1000, DMax: 0, PA: 0,
+			CMin: 0, CMax: 1000, CMaxGrid: 1000, DMax: 0, PA: 0,
 			SGoal: []float64{0, 500},
 		}},
 	}

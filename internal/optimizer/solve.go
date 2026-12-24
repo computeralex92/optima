@@ -428,7 +428,7 @@ func costGap(p Problem, s settings.Settings) float64 {
 		}
 		goal := maxFloat(b.SGoal)
 		if d := goal - b.SInitial; d > 0 {
-			need += d / p.EtaC
+			need += d / batEtaC(b, p.EtaC)
 		}
 	}
 	meanPN := 0.0
